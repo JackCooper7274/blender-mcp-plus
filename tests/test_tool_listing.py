@@ -638,11 +638,43 @@ EXPECTED_TOOLS = [
         }
     },
     {
+        "name": "render_scene_to_path",
+        "description": "\n"
+        "Render a still from the scene camera using the current render settings.\n"
+        "\n"
+        "Use a file name or subpath in Blender's MCP temporary directory,\n"
+        "an absolute path, or // relative to a saved blend file. Missing\n"
+        "directories are created. Match the scene's still image extension\n"
+        "or omit it. Set *overwrite* to True to replace an existing image.\n",
+        "inputSchema": {
+            "properties": {
+                "output_path": {
+                    "title": "Output Path",
+                    "type": "string"
+                },
+                "overwrite": {
+                    "default": False,
+                    "title": "Overwrite",
+                    "type": "boolean"
+                }
+            },
+            "required": [
+                "output_path"
+            ],
+            "title": "render_scene_to_pathArguments",
+            "type": "object"
+        }
+    },
+    {
         "name": "render_thumbnail_to_path",
         "description": "\n"
         "Render a thumbnail using the scene camera and current render engine.\n"
         "\n"
-        "The file name from *output_path* is saved in Blender's MCP temporary directory.\n"
+        "Use a file name or subpath in Blender's MCP temporary directory,\n"
+        "an absolute path, or // relative to a saved blend file. Missing\n"
+        "directories are created. Match the scene's still image extension\n"
+        "or omit it. Set *overwrite* to True to replace an existing image.\n"
+        "\n"
         "*long_edge* sets the longer side in pixels (4 to 65536), keeping the scene aspect ratio.\n"
         "*samples* sets the render sample count for Cycles and EEVEE (at least 1).\n"
         "*subdivision_limit* caps render subdivision levels (0 to 32767).\n"
@@ -667,6 +699,11 @@ EXPECTED_TOOLS = [
                     "default": 1,
                     "title": "Subdivision Limit",
                     "type": "integer"
+                },
+                "overwrite": {
+                    "default": False,
+                    "title": "Overwrite",
+                    "type": "boolean"
                 }
             },
             "required": [
@@ -679,12 +716,39 @@ EXPECTED_TOOLS = [
     {
         "name": "render_viewport_to_path",
         "description": "\n"
-        "Render the current scene to *output_path* using current render settings.\n",
+        "Render a still from a 3D viewport using its view and shading.\n"
+        "\n"
+        "Pass *area_index* from ``get_screenshot_of_window_as_json`` to select\n"
+        "one viewport. Otherwise use the active single 3D view or the largest\n"
+        "available one. Uses Blender's Viewport Render at scene resolution.\n"
+        "Requires a Blender window. For camera renders use ``render_scene_to_path``.\n"
+        "\n"
+        "Use a file name or subpath in Blender's MCP temporary directory,\n"
+        "an absolute path, or // relative to a saved blend file. Missing\n"
+        "directories are created. Match the scene's still image extension\n"
+        "or omit it. Set *overwrite* to True to replace an existing image.\n",
         "inputSchema": {
             "properties": {
                 "output_path": {
                     "title": "Output Path",
                     "type": "string"
+                },
+                "area_index": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": None,
+                    "title": "Area Index"
+                },
+                "overwrite": {
+                    "default": False,
+                    "title": "Overwrite",
+                    "type": "boolean"
                 }
             },
             "required": [

@@ -86,11 +86,14 @@ The tools exposed by the MCP server.
 ``jump_to_view3d_object_data_by_name``
    Move the 3D viewport to the object whose data block matches *name*.
 
+``render_scene_to_path``
+   Render a still from the scene camera using the current render settings.
+
 ``render_thumbnail_to_path``
    Render a thumbnail using the scene camera and current render engine.
 
 ``render_viewport_to_path``
-   Render the current scene to *output_path* using current render settings.
+   Render a still from a 3D viewport using its view and shading.
 
 ``search_api_docs``
    Full-text search over the bundled Blender Python API reference.
@@ -134,12 +137,55 @@ enlarge the image. A zero or omitted dimension is unrestricted.
 PNG byte budget. Zero uses the default budget. An invalid rectangle
 or an impossibly small budget produces an error.
 
+Rendering to an image file
+==========================
+
+All three rendering tools accept ``output_path`` and return the actual
+absolute path in ``filepath``. Paths refer to the computer running Blender.
+
+- A file name such as ``preview.png`` or a relative path such as
+  ``tests/preview.png`` goes under Blender's temporary ``blender_mcp``
+  directory. Use an absolute path for a permanent location.
+- An absolute path such as ``D:/renders/frame.png`` goes to that location.
+- A path such as ``//renders/frame.png`` starts at the saved blend file's
+  directory. Save the project before using this form.
+
+Missing directories are created. Use the scene's still image format and
+matching extension, or omit the extension to have it added. An existing
+file is protected by default. Pass ``overwrite`` as true to replace it
+once Blender has written a new image.
+
+Viewport and scene renders
+--------------------------
+
+``render_viewport_to_path`` now runs Blender's Viewport Render. For the
+previous camera-based behavior use ``render_scene_to_path``, which also
+works in background mode.
+
+For example, after checking the area list with
+``get_screenshot_of_window_as_json``, render the 3D viewport at index 3
+in a saved project with PNG output.
+
+.. code-block:: json
+
+   {
+     "output_path": "//renders/detail.png",
+     "area_index": 3
+   }
+
+The viewport tool returns the selected ``area_index``. When omitted, it
+prefers the active single 3D viewport, then the largest single 3D viewport.
+Use a Blender window with a single view per area. For Cycles scenes choose
+Solid or Material Preview instead of Cycles rendered shading. The view and
+shading come from that viewport, while resolution and aspect ratio come
+from the scene. To capture the editor UI at its on-screen dimensions use
+``get_screenshot_of_area_as_image``.
+
 Thumbnail rendering
-===================
+-------------------
 
 ``render_thumbnail_to_path`` uses the scene camera and current engine.
-Only ``output_path`` is required. Blender saves the file name in its MCP
-temporary directory and returns the resulting path in ``filepath``.
+Only ``output_path`` is required.
 
 .. code-block:: json
 

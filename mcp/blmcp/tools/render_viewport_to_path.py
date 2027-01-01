@@ -25,13 +25,27 @@ def register(mcp: FastMCP) -> None:
     @mcp.tool(
         annotations=ToolAnnotations(
             title="Render Viewport to Path",
-            readOnlyHint=True,
+            destructiveHint=True,
         )
     )
-    def render_viewport_to_path(output_path: str) -> dict[str, object]:
+    def render_viewport_to_path(
+        output_path: str,
+        area_index: int | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, object]:
         """
-        Render the current scene to *output_path* using current render settings.
+        Render a still from a 3D viewport using its view and shading.
+
+        Pass *area_index* from ``get_screenshot_of_window_as_json`` to select
+        one viewport. Otherwise use the active single 3D view or the largest
+        available one. Uses Blender's Viewport Render at scene resolution.
+        Requires a Blender window. For camera renders use ``render_scene_to_path``.
+
+        Use a file name or subpath in Blender's MCP temporary directory,
+        an absolute path, or // relative to a saved blend file. Missing
+        directories are created. Match the scene's still image extension
+        or omit it. Set *overwrite* to True to replace an existing image.
         """
-        p = Params(output_path=output_path)
+        p = Params(output_path=output_path, area_index=area_index, overwrite=overwrite)
         code = toolcode_format_call(_TOOL_CALL, p)
         return send_code(code, strict_json=True)

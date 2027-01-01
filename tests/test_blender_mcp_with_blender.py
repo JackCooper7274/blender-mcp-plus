@@ -804,14 +804,56 @@ class _TestServerMixin:
         self._assert_valid_png(data["filepath"], long_edge=256)
         self.assertEqual(self._test_tool("execute_blender_code", read_settings), original)
 
-    def test_render_viewport_to_path(self) -> None:
+    def test_render_scene_to_path(self) -> None:
         self._set_cycles_cpu()
-        data = self._test_tool("render_viewport_to_path", {
+        self._test_tool("execute_blender_code", {
+            "code": (
+                "import bpy\n"
+                "s = bpy.context.scene\n"
+                "s.cycles.samples = 2\n"
+                "s.render.resolution_x, s.render.resolution_y = 256, 192\n"
+                "s.render.resolution_percentage = 100\n"
+                "result = {}\n"
+            ),
+        })
+        data = self._test_tool("render_scene_to_path", {
             "output_path": "render.png",
         })
         self.assertEqual(data["status"], "ok")
         self.assertTrue(data["filepath"].endswith("render.png"))
-        self._assert_valid_png(data["filepath"])
+        self._assert_valid_png(data["filepath"], long_edge=256)
+
+    def test_render_viewport_to_path(self) -> None:
+        """Render a specific 3D view without a camera, or refuse in background mode."""
+        if not self._interactive:
+            data = self._test_tool("render_viewport_to_path", {"output_path": "unused.png"})
+            self.assertEqual(data["status"], "error")
+            self.assertIn("render_scene_to_path", data["message"])
+            return
+        layout = self._test_tool("get_screenshot_of_window_as_json")
+        index = next(a["area_index"] for a in layout["areas"] if a["ui_type"] == "VIEW_3D")
+        scene = self._test_tool("execute_blender_code", {
+            "code": (
+                "import bpy, os\n"
+                "s = bpy.context.scene\n"
+                "s.camera = None\n"
+                "s.render.resolution_x, s.render.resolution_y = 240, 180\n"
+                "s.render.resolution_percentage = 100\n"
+                "result = {'original': s.render.filepath, "
+                "'target': os.path.join(bpy.app.tempdir, 'custom output', 'viewport.png')}\n"
+            ),
+        })
+        args = {"output_path": scene["target"], "area_index": index}
+        data = self._test_tool("render_viewport_to_path", args)
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["area_index"], index)
+        self.assertEqual(data["filepath"], scene["target"])
+        self._assert_valid_png(data["filepath"], long_edge=240)
+        self.assertIn("overwrite", self._test_tool("render_viewport_to_path", args)["message"])
+        after = self._test_tool("execute_blender_code", {
+            "code": "import bpy\nresult = {'path': bpy.context.scene.render.filepath}\n",
+        })
+        self.assertEqual(after["path"], scene["original"])
 
     # -----------------------------------------------------------------
     # Deferred tool response.
@@ -906,7 +948,7 @@ class _TestServerMixin:
             "code": _python_fn_body_as_string(_setup_render_scene),
         })
 
-        data = self._test_tool("render_viewport_to_path", {
+        data = self._test_tool("render_scene_to_path", {
             "output_path": "deferred_render.png",
         })
         self.assertEqual(data["status"], "ok")

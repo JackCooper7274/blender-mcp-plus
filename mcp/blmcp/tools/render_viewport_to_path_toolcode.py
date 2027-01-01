@@ -2,9 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""
-Tool-code for rendering the current scene.
-"""
+"""Tool-code for rendering a specific 3D viewport."""
 
 __all__ = (
     "Params",
@@ -12,60 +10,49 @@ __all__ = (
     "main",
 )
 
-from collections.abc import Callable
 from typing import NamedTuple
+
+# @include_begin: ../tools_helpers/render_output.py
+from blmcp.tools_helpers.render_output import Result, render_to_path
+# @include_end
 
 
 class Params(NamedTuple):
     output_path: str
+    area_index: int | None = None
+    overwrite: bool = False
 
 
-class Result(NamedTuple):
-    status: str
-    filepath: str | None = None
-    message: str | None = None
-
-
-# @include_begin: _template_deferred_tool_check_for_file_output.py
-def _deferred_tool_check_for_file_output(
-        job_type: str,
-        output_path: str,
-        restore_attrs: list[tuple[object, str, object]] | None = None,
-) -> Callable[[], dict[str, object] | None]:
-    return lambda: None
-# @include_end
-
-
-def main(params: Params) -> Result | Callable[[], dict[str, object] | None]:
-    import os
+def main(params: Params) -> Result:
     import bpy  # pylint: disable=import-error,no-name-in-module
 
-    use_deferred = not bpy.app.background
+    context = bpy.context
+    if bpy.app.background or context.window is None:
+        return Result("error", message="A 3D viewport requires a Blender window. Use render_scene_to_path instead.")
 
-    # Resolve the output path inside the MCP scratch directory.
-    output_path = os.path.join(bpy.app.tempdir, "blender_mcp", os.path.basename(params.output_path))
+    areas = context.window.screen.areas
+    index = params.area_index
+    if index is None:
+        candidates = [
+            (i, a) for i, a in enumerate(areas) if a.type == "VIEW_3D" and not a.spaces.active.region_quadviews
+        ]
+        if not candidates:
+            return Result("error", message="No single 3D viewport available. Open a 3D view or leave quad view.")
+        index, area = max(candidates, key=lambda item: (item[1] == context.area, item[1].width * item[1].height))
+    elif not 0 <= index < len(areas) or areas[index].type != "VIEW_3D":
+        return Result("error", message="Choose a VIEW_3D area_index from get_screenshot_of_window_as_json.")
+    else:
+        area = areas[index]
 
-    scene = bpy.context.scene
+    space = area.spaces.active
+    if space.region_quadviews:
+        return Result("error", message="Choose a single 3D viewport or leave quad view.")
+    region = next((r for r in area.regions if r.type == "WINDOW"), None)
+    if region is None:
+        return Result("error", message="The selected viewport has no window region.")
+    if space.shading.type == "RENDERED" and context.scene.render.engine == "CYCLES":
+        return Result("error", message="Cycles rendered shading is unsupported. Use Solid or Material Preview.")
 
-    # NOTE: `filepath` is set manually (not via context manager) because
-    # `write_still` reads it after the render completes.
-    # With `INVOKE_DEFAULT` a context manager would restore it too early.
-    rd = scene.render
-    orig_filepath = rd.filepath
-    rd.filepath = output_path
-
-    render_args = ('INVOKE_DEFAULT',) if use_deferred else ()
-
-    try:
-        bpy.ops.render.render(*render_args, write_still=True)
-    except RuntimeError as ex:
-        rd.filepath = orig_filepath
-        return Result(status="error", message=str(ex))
-
-    if use_deferred:
-        return _deferred_tool_check_for_file_output(
-            'RENDER', output_path, restore_attrs=[(rd, "filepath", orig_filepath)],
-        )
-
-    rd.filepath = orig_filepath
-    return Result(status="ok", filepath=output_path)
+    image = render_to_path(params.output_path, params.overwrite, viewport=(area, region))
+    assert isinstance(image, Result)
+    return image._replace(area_index=index)

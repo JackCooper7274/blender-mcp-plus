@@ -33,11 +33,16 @@ def register(mcp: FastMCP) -> None:
         long_edge: int = 320,
         samples: int = 16,
         subdivision_limit: int = 1,
+        overwrite: bool = False,
     ) -> dict[str, object]:
         """
         Render a thumbnail using the scene camera and current render engine.
 
-        The file name from *output_path* is saved in Blender's MCP temporary directory.
+        Use a file name or subpath in Blender's MCP temporary directory,
+        an absolute path, or // relative to a saved blend file. Missing
+        directories are created. Match the scene's still image extension
+        or omit it. Set *overwrite* to True to replace an existing image.
+
         *long_edge* sets the longer side in pixels (4 to 65536), keeping the scene aspect ratio.
         *samples* sets the render sample count for Cycles and EEVEE (at least 1).
         *subdivision_limit* caps render subdivision levels (0 to 32767).
@@ -45,6 +50,7 @@ def register(mcp: FastMCP) -> None:
         """
         p = Params(
             output_path=output_path, long_edge=long_edge, samples=samples, subdivision_limit=subdivision_limit,
+            overwrite=overwrite,
         )
         code = toolcode_format_call(_TOOL_CALL, p)
         return send_code(code, strict_json=True)
