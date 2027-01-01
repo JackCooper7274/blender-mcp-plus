@@ -19,6 +19,7 @@ paragraph slot.
 """
 
 __all__ = (
+    "api_definition_scope",
     "data_dir",
     "doctree_for_path",
     "find_definition_in_doctree",
@@ -815,6 +816,39 @@ _DEFINITION_DIRECTIVES = frozenset({
 })
 
 
+def _iter_definitions(node):
+    """Yield direct definitions, looking through sections but not inside other directives."""
+    for child in node.children:
+        if _is_directive_container(child):
+            if child.get("directive_name") in _DEFINITION_DIRECTIVES:
+                name = _container_signature_name(child)
+                if name is not None:
+                    yield name, child
+        elif hasattr(child, "children"):
+            yield from _iter_definitions(child)
+
+
+def api_definition_scope(doctree, identifier: str) -> _DocTree:
+    """
+    Resolve names relative to the class on a single-class API page.
+
+    For example, ``bpy.types.Object.rst`` wraps its members in ``.. class:: Object(ID)``.
+    The file identifier already includes ``Object``. Keep module pages at the
+    document root so unrelated classes never expose their members there.
+    """
+    definitions = _iter_definitions(doctree)
+    first = next(definitions, None)
+    if first is not None:
+        name, node = first
+        if (
+            node["directive_name"] == "class" and
+            name == identifier.rsplit(".", 1)[-1] and
+            next(definitions, None) is None
+        ):
+            return node
+    return doctree
+
+
 def list_doctree_definitions(doctree) -> list[str]:
     """
     Return the sorted, deduplicated top-level API definition
@@ -830,21 +864,7 @@ def list_doctree_definitions(doctree) -> list[str]:
     are not listed here; callers wanting those can drill in via
     :func:`find_definition_in_doctree` on ``<top>.<nested>``.
     """
-    names: set[str] = set()
-
-    def _walk(node):
-        for child in node.children:
-            if _is_directive_container(child):
-                if child.get("directive_name") in _DEFINITION_DIRECTIVES:
-                    name = _container_signature_name(child)
-                    if name is not None:
-                        names.add(name)
-                # Don't descend; only top-level definitions are listed.
-            elif hasattr(child, "children"):
-                _walk(child)
-
-    _walk(doctree)
-    return sorted(names)
+    return sorted({name for name, _node in _iter_definitions(doctree)})
 
 
 def _find_definition(node, parts: list[str]) -> str | None:
@@ -852,21 +872,12 @@ def _find_definition(node, parts: list[str]) -> str | None:
         return None
     head = parts[0]
     rest = parts[1:]
-    for child in node.children:
-        if _is_directive_container(child):
-            if _container_signature_name(child) != head:
-                continue
-            if not rest:
-                return "\n\n".join(_walk_paragraphs(child))
-            nested = _find_definition(child, rest)
-            if nested is not None:
-                return nested
+    for name, child in _iter_definitions(node):
+        if name != head:
             continue
-        # Non-container node (section, paragraph, ...): recurse with
-        # the full path so a definition sitting inside a section is
-        # still reachable.
-        if hasattr(child, "children"):
-            found = _find_definition(child, parts)
-            if found is not None:
-                return found
+        if not rest:
+            return "\n\n".join(_walk_paragraphs(child))
+        nested = _find_definition(child, rest)
+        if nested is not None:
+            return nested
     return None

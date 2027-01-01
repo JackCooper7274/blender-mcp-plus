@@ -12,6 +12,7 @@ import difflib
 import os
 
 from blmcp.tools_helpers.rst_parse_docs import (
+    api_definition_scope,
     data_dir,
     doctree_for_path,
     find_definition_in_doctree,
@@ -154,12 +155,11 @@ def _list_identifiers_containing_component(api_path: str, identifier: str) -> li
 def _summarize_rst_for_size(identifier: str, path: str, size: int) -> str:
     """
     Build a dot-point summary of the RST at *path* for files that
-    exceed :data:`_SUMMARY_CHAR_THRESHOLD`. The header states the file
-    was truncated; the body enumerates every top-level definition so
-    the agent knows which ``<identifier>.<name>`` follow-ups are
-    valid.
+    exceed :data:`_SUMMARY_CHAR_THRESHOLD`. List the definitions reachable
+    as ``<identifier>.<name>`` on both module and class pages.
     """
-    defs = list_doctree_definitions(doctree_for_path(path))
+    scope = api_definition_scope(doctree_for_path(path), identifier)
+    defs = list_doctree_definitions(scope)
     header = (
         "File too large to inline ({:d} KB, threshold {:d} KB); "
         "definitions listed below. Query individual members as "
@@ -391,7 +391,7 @@ def register(mcp: FastMCP) -> None:
         - ``"exact"`` (``found=True``): ``<identifier>.rst`` was read.
           Extra keys: ``content`` (RST text), ``examples``. When the
           file exceeds 32 KB, ``content`` is replaced with a dot-point
-          summary of the file's top-level definitions (prefixed by a
+          summary of the module or class members (prefixed by a
           header noting the truncation) and ``examples`` is empty -
           re-query individual members for their rendered blocks.
         - ``"namespace"`` (``found=True``):
@@ -405,7 +405,7 @@ def register(mcp: FastMCP) -> None:
           the parent RST was located but the trailing component isn't defined in it.
           Extra keys:
           - ``parent`` the identifier whose RST was loaded.
-          - ``available`` top-level definitions in that RST.
+          - ``available`` members of the parent module or class.
           - ``submodules`` sibling identifiers ``<parent>.<child>`` with their own RSTs,
             filtered to those whose last component contains every character of the missing tail.
 
@@ -480,8 +480,8 @@ def register(mcp: FastMCP) -> None:
             prefix_path = _resolve_inside(api_path, prefix)
             if prefix_path is None:
                 continue
-            doctree = doctree_for_path(prefix_path)
-            if (rendered := find_definition_in_doctree(doctree, tail)):
+            scope = api_definition_scope(doctree_for_path(prefix_path), prefix)
+            if (rendered := find_definition_in_doctree(scope, tail)):
                 return {
                     "kind": "definition",
                     "found": True,
@@ -497,7 +497,7 @@ def register(mcp: FastMCP) -> None:
                 "found": False,
                 "identifier": identifier,
                 "parent": prefix,
-                "available": list_doctree_definitions(doctree),
+                "available": list_doctree_definitions(scope),
                 "submodules": _filter_submodules_by_tail(
                     _list_direct_child_identifiers(api_path, prefix), tail,
                 ),

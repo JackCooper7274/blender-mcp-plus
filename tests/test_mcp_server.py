@@ -882,6 +882,50 @@ class TestGetPythonAPIDocs(unittest.TestCase):
         # Rendered block includes the RST signature line.
         self.assertIn(".. function:: IntProperty(", content)
 
+    def test_resolves_class_members(self) -> None:
+        """Class pages repeat the class name in the RST, but module pages do not."""
+        for identifier, signature in (
+            ("bpy.types.Object.dimensions", ".. attribute:: dimensions"),
+            ("bpy.types.Object.children", ".. data:: children"),
+            ("bpy.types.Scene.frame_current", ".. attribute:: frame_current"),
+            ("mathutils.Vector.length", ".. attribute:: length"),
+        ):
+            with self.subTest(identifier=identifier):
+                payload = _call_server_tool("get_python_api_docs", {"identifier": identifier})
+                self.assertEqual(payload["kind"], "definition")
+                self.assertTrue(payload["found"])
+                self.assertEqual(payload["identifier"], identifier)
+                self.assertEqual(payload["content"].splitlines()[0], signature)
+                self.assertNotIn(".. class::", payload["content"])
+
+    def test_class_method_returns_only_its_own_examples(self) -> None:
+        payload = _call_server_tool(
+            "get_python_api_docs", {"identifier": "bpy.types.BlendDataLibraries.load"},
+        )
+        self.assertEqual(payload["kind"], "definition")
+        self.assertIn(".. method:: load(", payload["content"])
+        self.assertNotIn(".. method:: write(", payload["content"])
+        self.assertEqual(
+            [example["path"] for example in payload["examples"]],
+            ["examples/bpy.types.BlendDataLibraries.load.0.py"],
+        )
+
+    def test_class_page_lists_members_for_typos_and_large_files(self) -> None:
+        typo = _call_server_tool(
+            "get_python_api_docs", {"identifier": "bpy.types.Object.dimensons"},
+        )
+        self.assertEqual(typo["kind"], "partial")
+        self.assertFalse(typo["found"])
+        self.assertEqual(typo["parent"], "bpy.types.Object")
+        self.assertIn("dimensions", typo["available"])
+        self.assertIn("to_mesh", typo["available"])
+        self.assertNotIn("Object", typo["available"])
+
+        summary = _call_server_tool("get_python_api_docs", {"identifier": "bpy.types.Object"})
+        self.assertEqual(summary["kind"], "exact")
+        self.assertIn("- dimensions", summary["content"].splitlines())
+        self.assertIn("- to_mesh", summary["content"].splitlines())
+
     def test_returns_not_found_for_missing_identifier(self) -> None:
         """
         Checks that an unknown identifier yields ``kind: missing`` with

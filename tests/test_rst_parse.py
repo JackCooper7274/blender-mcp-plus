@@ -155,6 +155,25 @@ class TestRST(unittest.TestCase):
         missing = self._rst_parse_docs.find_definition_in_doctree(doc, "NotDefined")
         self.assertIsNone(missing)
 
+    def test_class_scope_requires_a_single_matching_class(self) -> None:
+        """A similarly named module must not expose a nested class's members."""
+        text = textwrap.dedent(
+            """
+            .. class:: Widget(Base)
+
+               .. attribute:: size
+            """,
+        )
+        docs = self._rst_parse_docs
+        page = docs._rst_to_doctree(text, "<test>")
+        scope = docs.api_definition_scope(page, "example.Widget")
+        self.assertEqual(docs.list_doctree_definitions(scope), ["size"])
+        self.assertIs(docs.api_definition_scope(page, "example.other"), page)
+
+        mixed = docs._rst_to_doctree(text + "\n.. function:: create()\n", "<test>")
+        self.assertIs(docs.api_definition_scope(mixed, "example.Widget"), mixed)
+        self.assertIsNone(docs.find_definition_in_doctree(mixed, "size"))
+
     def test_iter_doctrees_strict_raises_on_unknown_directive(self) -> None:
         """
         Checks that ``strict=True`` raises on an unregistered directive.
