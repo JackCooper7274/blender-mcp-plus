@@ -12,12 +12,11 @@ __all__ = (
     "main",
 )
 
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
-
-class Params(NamedTuple):
-    name: str
-    allow_edits: bool
+# @include_begin: ../tools_helpers/view3d_focus.py
+from blmcp.tools_helpers.view3d_focus import Params, focus_object
+# @include_end
 
 
 class Result(NamedTuple):
@@ -27,6 +26,7 @@ class Result(NamedTuple):
     type: str | None = None
     location: list[float] | None = None
     message: str | None = None
+    area_index: int | None = None
 
 
 def main(params: Params) -> Result:
@@ -48,47 +48,10 @@ def main(params: Params) -> Result:
             message="No object found with data named {!r}".format(params.name),
         )
 
-    if params.allow_edits:
-        if target.hide_viewport:
-            target.hide_viewport = False
-        if target.hide_get():
-            target.hide_set(False)
-
-        def _enable_collections(layer_col: Any, tgt: Any) -> bool:
-            found = False
-            for child in layer_col.children:
-                if _enable_collections(child, tgt):
-                    found = True
-            if tgt.name in layer_col.collection.objects:
-                found = True
-            if found:
-                layer_col.exclude = False
-                layer_col.hide_viewport = False
-            return found
-
-        _enable_collections(bpy.context.view_layer.layer_collection, target)
-
-    if bpy.context.mode != "OBJECT":
-        bpy.ops.object.mode_set(mode="OBJECT")
-
-    bpy.ops.object.select_all(action="DESELECT")
-    target.select_set(True)
-    bpy.context.view_layer.objects.active = target
-
-    view3d_found = False
-    for area in bpy.context.screen.areas:
-        if area.type == "VIEW_3D":
-            view3d_found = True
-            # Exit camera view so the user sees the object in a free viewport.
-            r3d = area.spaces.active.region_3d
-            if r3d and r3d.view_perspective == "CAMERA":
-                r3d.view_perspective = "PERSP"
-            for region in area.regions:
-                if region.type == "WINDOW":
-                    with bpy.context.temp_override(area=area, region=region):
-                        bpy.ops.view3d.view_selected()
-                    break
-            break
+    try:
+        index = focus_object(target, params)
+    except (ValueError, RuntimeError) as ex:
+        return Result(status="error", message=str(ex))
 
     return Result(
         status="ok",
@@ -96,5 +59,5 @@ def main(params: Params) -> Result:
         data_name=params.name,
         type=target.type,
         location=list(target.location),
-        message=None if view3d_found else "No 3D viewport found, object selected but not framed",
+        area_index=index,
     )

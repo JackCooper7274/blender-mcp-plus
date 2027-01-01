@@ -31,13 +31,25 @@ def register(mcp: FastMCP) -> None:
     def jump_to_view3d_object_by_name(
         name: str,
         allow_edits: bool = False,
+        preserve_selection: bool = True,
+        preserve_mode: bool = True,
+        padding: float = 1.2,
+        area_index: int | None = None,
     ) -> dict[str, object]:
         """
         Move the 3D viewport to focus on an object by *name*.
 
-        If *allow_edits* is True the object may be un-hidden and its
-        collections enabled to make it visible.
+        By default keep the active object, selection, mode and view orientation.
+        Pass *area_index* from ``get_screenshot_of_window_as_json`` to target one
+        3D viewport. Camera views and locked view centers are protected.
+        *padding* is a framing factor of at least 1. Larger values leave more space.
+        *allow_edits* permits revealing a hidden object and its collections.
+        Set *preserve_selection* to False to select the target. Outside Object
+        Mode this also requires *preserve_mode* to be False to exit the current mode.
         """
-        p = Params(name=name, allow_edits=allow_edits)
+        p = Params(
+            name=name, allow_edits=allow_edits, preserve_selection=preserve_selection,
+            preserve_mode=preserve_mode, padding=padding, area_index=area_index,
+        )
         code = toolcode_format_call(_TOOL_CALL, p)
         return send_code(code, strict_json=True)

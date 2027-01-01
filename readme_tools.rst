@@ -155,3 +155,22 @@ side defaults to 320 pixels. Blender requires at least 4 pixels per side.
 Cycles and EEVEE default to 16 render samples for thumbnails. The temporary
 subdivision limit defaults to 1. Set it to 0 to skip subdivision for the
 preview. Settings are restored when rendering finishes or is cancelled.
+
+Focusing a 3D viewport
+======================
+
+``jump_to_view3d_object_by_name`` takes an object name and
+``jump_to_view3d_object_data_by_name`` takes a data-block name. Both
+adjust the view center and zoom while keeping the active object,
+selection, mode, viewing angle and projection. You can frame another
+object while editing a mesh without losing the selected vertices.
+
+Use ``area_index`` from ``get_screenshot_of_window_as_json`` to choose a
+specific viewport. Otherwise the tools prefer the active viewport, then
+the first usable one. They leave camera views, quad views and locked
+view centers alone. Increase ``padding`` above the default of 1.2 for
+more space around the target. The minimum is 1.
+
+Set ``allow_edits`` to true to allow unhiding the object and its parent
+collections. To switch to Object Mode and select the target, set both
+``preserve_mode`` and ``preserve_selection`` to false.

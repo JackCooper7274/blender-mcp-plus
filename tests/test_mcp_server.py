@@ -739,6 +739,61 @@ class TestMainConfiguration(unittest.TestCase):
         )
 
 
+class TestFocusViewports(unittest.TestCase):
+    """Resolve layout indices without selecting objects or unlocking a viewport."""
+
+    def setUp(self) -> None:
+        _import_blmcp_module()
+        self.focus = importlib.import_module("blmcp.tools_helpers.view3d_focus")
+        self.target = mock.Mock()
+        self.target.visible_get.return_value = True
+        self.target.local_view_get.return_value = False
+        self.context = mock.Mock()
+        self.views = [
+            types.SimpleNamespace(
+                type="VIEW_3D", spaces=types.SimpleNamespace(active=types.SimpleNamespace(
+                    region_3d=types.SimpleNamespace(view_perspective="PERSP"), region_quadviews=[],
+                    lock_cursor=False, lock_object=None, local_view=None,
+                )),
+            ) for _ in range(2)
+        ]
+        self.context.window.screen.areas = [self.views[0], types.SimpleNamespace(type="PROPERTIES"), self.views[1]]
+        self.context.area = self.views[1]
+
+    def _index(self, **kwargs: Any) -> int:
+        params = self.focus.Params("Target", **kwargs)
+        index, _area = self.focus._choose_view(self.context, self.target, params)
+        return index
+
+    def test_explicit_or_active_view(self) -> None:
+        """An explicit area index takes precedence over the active view."""
+        self.views[0].spaces.active.region_3d.view_perspective = "ORTHO"
+        self.assertEqual(self._index(), 2)
+        self.assertEqual(self._index(area_index=0), 0)
+        for invalid in (-1, 1, 3):
+            with self.subTest(index=invalid), self.assertRaises(ValueError):
+                self._index(area_index=invalid)
+
+    def test_protected_views(self) -> None:
+        """Only automatic selection may fall back to another viewport."""
+        space = self.views[1].spaces.active
+        for obj, prop, value in (
+            (space.region_3d, "view_perspective", "CAMERA"), (space, "lock_object", object()),
+            (space, "lock_cursor", True), (space, "local_view", object()), (space, "region_quadviews", [1]),
+        ):
+            with self.subTest(prop=prop), mock.patch.object(obj, prop, value):
+                self.assertEqual(self._index(), 0)
+                with self.assertRaises(ValueError):
+                    self._index(area_index=2, allow_edits=True)
+
+    def test_hidden_target(self) -> None:
+        """Hidden targets are protected by default."""
+        self.target.visible_get.return_value = False
+        with self.assertRaisesRegex(ValueError, "hidden"):
+            self._index()
+        self.target.hide_set.assert_not_called()
+
+
 class TestScreenshotAreas(unittest.TestCase):
     """Check index selection in a layout with two 3D editors, without changing a real window."""
 

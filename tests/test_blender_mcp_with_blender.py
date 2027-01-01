@@ -1141,6 +1141,50 @@ class TestInteractiveServer(_TestServerMixin, unittest.TestCase):
     _interactive = True
     _port = _PORT_INTERACTIVE
 
+    def test_focus_preserves_edit_selection(self) -> None:
+        """Focus a second mesh by object and data name without disturbing the edit mesh."""
+        self._test_tool("execute_blender_code", {
+            "code": (
+                "import bpy, bmesh\n"
+                "cube = bpy.data.objects['Cube']\n"
+                "other = cube.copy()\n"
+                "other.data = cube.data.copy()\n"
+                "other.name = 'FocusTarget'\n"
+                "other.data.name = 'TargetMesh'\n"
+                "other.location = (8, 2, 3)\n"
+                "bpy.context.scene.collection.objects.link(other)\n"
+                "other.select_set(False)\n"
+                "bpy.ops.object.mode_set(mode='EDIT')\n"
+                "bpy.ops.mesh.select_all(action='DESELECT')\n"
+                "mesh = bmesh.from_edit_mesh(cube.data)\n"
+                "mesh.verts.ensure_lookup_table()\n"
+                "mesh.verts[0].select_set(True)\n"
+                "bmesh.update_edit_mesh(cube.data)\n"
+                "result = {}\n"
+            ),
+        })
+        layout = self._test_tool("get_screenshot_of_window_as_json")
+        index = next(a["area_index"] for a in layout["areas"] if a["ui_type"] == "VIEW_3D")
+        for tool, name in (
+            ("jump_to_view3d_object_by_name", "FocusTarget"),
+            ("jump_to_view3d_object_data_by_name", "TargetMesh"),
+        ):
+            focused = self._test_tool(tool, {"name": name, "area_index": index})
+            self.assertEqual(focused["status"], "ok")
+            self.assertEqual(focused["area_index"], index)
+            after = self._test_tool("get_screenshot_of_window_as_json")
+            self.assertEqual(after["active_object"], layout["active_object"])
+            self.assertEqual(after["selected_objects"], layout["selected_objects"])
+            self.assertEqual(after["areas"][index]["space"]["view_location"], [8, 2, 3])
+            data = self._test_tool("execute_blender_code", {
+                "code": (
+                    "import bpy, bmesh\n"
+                    "mesh = bmesh.from_edit_mesh(bpy.context.active_object.data)\n"
+                    "result = {'selection': [v.index for v in mesh.verts if v.select]}\n"
+                ),
+            })
+            self.assertEqual(data["selection"], [0])
+
     def test_timeline_screenshot_from_window_layout(self) -> None:
         """The default Layout timeline shares its editor type with the Dope Sheet."""
         layout = self._test_tool("get_screenshot_of_window_as_json")

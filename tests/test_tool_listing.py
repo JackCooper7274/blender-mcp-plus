@@ -526,8 +526,13 @@ EXPECTED_TOOLS = [
         "description": "\n"
         "Move the 3D viewport to focus on an object by *name*.\n"
         "\n"
-        "If *allow_edits* is True the object may be un-hidden and its\n"
-        "collections enabled to make it visible.\n",
+        "By default keep the active object, selection, mode and view orientation.\n"
+        "Pass *area_index* from ``get_screenshot_of_window_as_json`` to target one\n"
+        "3D viewport. Camera views and locked view centers are protected.\n"
+        "*padding* is a framing factor of at least 1. Larger values leave more space.\n"
+        "*allow_edits* permits revealing a hidden object and its collections.\n"
+        "Set *preserve_selection* to False to select the target. Outside Object\n"
+        "Mode this also requires *preserve_mode* to be False to exit the current mode.\n",
         "inputSchema": {
             "properties": {
                 "name": {
@@ -538,6 +543,33 @@ EXPECTED_TOOLS = [
                     "default": False,
                     "title": "Allow Edits",
                     "type": "boolean"
+                },
+                "preserve_selection": {
+                    "default": True,
+                    "title": "Preserve Selection",
+                    "type": "boolean"
+                },
+                "preserve_mode": {
+                    "default": True,
+                    "title": "Preserve Mode",
+                    "type": "boolean"
+                },
+                "padding": {
+                    "default": 1.2,
+                    "title": "Padding",
+                    "type": "number"
+                },
+                "area_index": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": None,
+                    "title": "Area Index"
                 }
             },
             "required": [
@@ -552,8 +584,13 @@ EXPECTED_TOOLS = [
         "description": "\n"
         "Move the 3D viewport to the object whose data block matches *name*.\n"
         "\n"
-        "If *allow_edits* is True the object may be un-hidden and its\n"
-        "collections enabled to make it visible.\n",
+        "By default keep the active object, selection, mode and view orientation.\n"
+        "Pass *area_index* from ``get_screenshot_of_window_as_json`` to target one\n"
+        "3D viewport. Camera views and locked view centers are protected.\n"
+        "*padding* is a framing factor of at least 1. Larger values leave more space.\n"
+        "*allow_edits* permits revealing a hidden object and its collections.\n"
+        "Set *preserve_selection* to False to select the target. Outside Object\n"
+        "Mode this also requires *preserve_mode* to be False to exit the current mode.\n",
         "inputSchema": {
             "properties": {
                 "name": {
@@ -564,6 +601,33 @@ EXPECTED_TOOLS = [
                     "default": False,
                     "title": "Allow Edits",
                     "type": "boolean"
+                },
+                "preserve_selection": {
+                    "default": True,
+                    "title": "Preserve Selection",
+                    "type": "boolean"
+                },
+                "preserve_mode": {
+                    "default": True,
+                    "title": "Preserve Mode",
+                    "type": "boolean"
+                },
+                "padding": {
+                    "default": 1.2,
+                    "title": "Padding",
+                    "type": "number"
+                },
+                "area_index": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": None,
+                    "title": "Area Index"
                 }
             },
             "required": [
