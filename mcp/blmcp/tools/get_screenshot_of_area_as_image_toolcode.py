@@ -38,6 +38,7 @@ AreaUIType = Literal[
     "SEQUENCE_EDITOR",
     "CLIP_EDITOR",
     "DOPESHEET_EDITOR",
+    "TIMELINE",
     "GRAPH_EDITOR",
     "NLA_EDITOR",
     "TEXT_EDITOR",

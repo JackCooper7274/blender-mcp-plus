@@ -1117,6 +1117,16 @@ class TestInteractiveServer(_TestServerMixin, unittest.TestCase):
     _interactive = True
     _port = _PORT_INTERACTIVE
 
+    def test_timeline_screenshot_from_window_layout(self) -> None:
+        """The default Layout timeline shares its editor type with the Dope Sheet."""
+        layout = self._test_tool("get_screenshot_of_window_as_json")
+        timeline = next((area for area in layout["areas"] if area.get("ui_type") == "TIMELINE"), None)
+        self.assertIsNotNone(timeline, "Expected a Timeline in the default Layout workspace")
+        self.assertEqual(timeline["type"], "DOPESHEET_EDITOR")
+        self._call_tool_screenshot("get_screenshot_of_area_as_image", {
+            "area_ui_type": timeline["ui_type"],
+        })
+
 
 BLENDER_VERSION_MIN = (5, 1)
 

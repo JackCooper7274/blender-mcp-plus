@@ -58,6 +58,7 @@ def main(params: None) -> Result:
     for area in screen.areas:
         area_info: dict[str, object] = {
             "type": area.type,
+            "ui_type": area.ui_type,
             "x": area.x,
             "y": area.y,
             "width": area.width,

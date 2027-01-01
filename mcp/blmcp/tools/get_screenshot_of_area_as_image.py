@@ -37,7 +37,9 @@ def register(mcp: FastMCP) -> None:
         """
         Take a screenshot of a single Blender area and return it as a PNG image.
 
-        *area_ui_type* matches the area's ``ui_type``.
+        Use the area's ``ui_type`` from ``get_screenshot_of_window_as_json``
+        for *area_ui_type*. For the Timeline, use ``TIMELINE`` even though
+        its ``type`` is ``DOPESHEET_EDITOR``.
 
         *size_limit_in_bytes* caps the image size in bytes.
         Zero (the default) uses the MCP message size limit.

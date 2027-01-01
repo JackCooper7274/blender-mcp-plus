@@ -320,7 +320,9 @@ EXPECTED_TOOLS = [
         "description": "\n"
         "Take a screenshot of a single Blender area and return it as a PNG image.\n"
         "\n"
-        "*area_ui_type* matches the area's ``ui_type``.\n"
+        "Use the area's ``ui_type`` from ``get_screenshot_of_window_as_json``\n"
+        "for *area_ui_type*. For the Timeline, use ``TIMELINE`` even though\n"
+        "its ``type`` is ``DOPESHEET_EDITOR``.\n"
         "\n"
         "*size_limit_in_bytes* caps the image size in bytes.\n"
         "Zero (the default) uses the MCP message size limit.\n",
@@ -338,6 +340,7 @@ EXPECTED_TOOLS = [
                         "SEQUENCE_EDITOR",
                         "CLIP_EDITOR",
                         "DOPESHEET_EDITOR",
+                        "TIMELINE",
                         "GRAPH_EDITOR",
                         "NLA_EDITOR",
                         "TEXT_EDITOR",
