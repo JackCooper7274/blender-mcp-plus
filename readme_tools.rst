@@ -87,8 +87,7 @@ The tools exposed by the MCP server.
    Move the 3D viewport to the object whose data block matches *name*.
 
 ``render_thumbnail_to_path``
-   Render a small, low-quality thumbnail to *output_path* (temporarily
-   overrides settings).
+   Render a thumbnail using the scene camera and current render engine.
 
 ``render_viewport_to_path``
    Render the current scene to *output_path* using current render settings.
@@ -134,3 +133,25 @@ enlarge the image. A zero or omitted dimension is unrestricted.
 ``size_limit_in_bytes`` can reduce the dimensions further to fit the
 PNG byte budget. Zero uses the default budget. An invalid rectangle
 or an impossibly small budget produces an error.
+
+Thumbnail rendering
+===================
+
+``render_thumbnail_to_path`` uses the scene camera and current engine.
+Only ``output_path`` is required. Blender saves the file name in its MCP
+temporary directory and returns the resulting path in ``filepath``.
+
+.. code-block:: json
+
+   {
+     "output_path": "preview.png",
+     "long_edge": 640,
+     "samples": 8,
+     "subdivision_limit": 0
+   }
+
+For a 1920 by 1080 scene this renders a 640 by 360 thumbnail. The longer
+side defaults to 320 pixels. Blender requires at least 4 pixels per side.
+Cycles and EEVEE default to 16 render samples for thumbnails. The temporary
+subdivision limit defaults to 1. Set it to 0 to skip subdivision for the
+preview. Settings are restored when rendering finishes or is cancelled.

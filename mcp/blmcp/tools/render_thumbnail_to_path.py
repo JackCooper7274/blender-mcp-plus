@@ -28,10 +28,23 @@ def register(mcp: FastMCP) -> None:
             destructiveHint=True,
         )
     )
-    def render_thumbnail_to_path(output_path: str) -> dict[str, object]:
+    def render_thumbnail_to_path(
+        output_path: str,
+        long_edge: int = 320,
+        samples: int = 16,
+        subdivision_limit: int = 1,
+    ) -> dict[str, object]:
         """
-        Render a small, low-quality thumbnail to *output_path* (temporarily overrides settings).
+        Render a thumbnail using the scene camera and current render engine.
+
+        The file name from *output_path* is saved in Blender's MCP temporary directory.
+        *long_edge* sets the longer side in pixels (4 to 65536), keeping the scene aspect ratio.
+        *samples* sets the render sample count for Cycles and EEVEE (at least 1).
+        *subdivision_limit* caps render subdivision levels (0 to 32767).
+        Render settings are restored when the job ends.
         """
-        p = Params(output_path=output_path)
+        p = Params(
+            output_path=output_path, long_edge=long_edge, samples=samples, subdivision_limit=subdivision_limit,
+        )
         code = toolcode_format_call(_TOOL_CALL, p)
         return send_code(code, strict_json=True)

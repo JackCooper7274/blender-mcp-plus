@@ -742,23 +742,26 @@ class _TestServerMixin:
     # -----------------------------------------------------------------
     # Render tools.
 
-    def _assert_valid_png(self, filepath: str) -> None:
+    def _assert_valid_png(self, filepath: str, long_edge: int | None = None) -> None:
         """
         Ask Blender to verify that *filepath* is a valid PNG file.
         """
         data = self._test_tool("execute_blender_code", {
             "code": (
-                "import os\n"
+                "import os, struct\n"
                 "with open({!r}, 'rb') as fh:\n"
-                "    header = fh.read(8)\n"
+                "    header = fh.read(24)\n"
                 "result = {{\n"
                 "    'size': os.path.getsize({!r}),\n"
-                "    'png_magic': header == b'\\x89PNG\\r\\n\\x1a\\n',\n"
+                "    'png_magic': header[:8] == b'\\x89PNG\\r\\n\\x1a\\n',\n"
+                "    'long_edge': max(struct.unpack('>II', header[16:24])),\n"
                 "}}\n"
             ).format(filepath, filepath),
         })
         self.assertGreater(data["size"], 0)
         self.assertTrue(data["png_magic"])
+        if long_edge is not None:
+            self.assertEqual(data["long_edge"], long_edge)
 
     def _set_cycles_cpu(self) -> None:
         """Switch to Cycles CPU so rendering works in headless environments."""
@@ -778,7 +781,28 @@ class _TestServerMixin:
         })
         self.assertEqual(data["status"], "ok")
         self.assertTrue(data["filepath"].endswith("thumb.png"))
-        self._assert_valid_png(data["filepath"])
+        self._assert_valid_png(data["filepath"], long_edge=320)
+
+    def test_custom_thumbnail_settings(self) -> None:
+        """Use non-default thumbnail arguments and verify the actual PNG and original scene settings."""
+        self._set_cycles_cpu()
+        read_settings = {
+            "code": (
+                "import bpy\n"
+                "s = bpy.context.scene\n"
+                "r = s.render\n"
+                "result = {'size': [r.resolution_x, r.resolution_y, r.resolution_percentage], "
+                "'path': r.filepath, 'samples': s.cycles.samples, 'simplify': r.use_simplify, "
+                "'levels': r.simplify_subdivision_render}\n"
+            ),
+        }
+        original = self._test_tool("execute_blender_code", read_settings)
+        data = self._test_tool("render_thumbnail_to_path", {
+            "output_path": "custom_thumb.png", "long_edge": 256, "samples": 2, "subdivision_limit": 0,
+        })
+        self.assertEqual(data["status"], "ok")
+        self._assert_valid_png(data["filepath"], long_edge=256)
+        self.assertEqual(self._test_tool("execute_blender_code", read_settings), original)
 
     def test_render_viewport_to_path(self) -> None:
         self._set_cycles_cpu()

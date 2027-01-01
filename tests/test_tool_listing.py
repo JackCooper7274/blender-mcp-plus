@@ -576,12 +576,33 @@ EXPECTED_TOOLS = [
     {
         "name": "render_thumbnail_to_path",
         "description": "\n"
-        "Render a small, low-quality thumbnail to *output_path* (temporarily overrides settings).\n",
+        "Render a thumbnail using the scene camera and current render engine.\n"
+        "\n"
+        "The file name from *output_path* is saved in Blender's MCP temporary directory.\n"
+        "*long_edge* sets the longer side in pixels (4 to 65536), keeping the scene aspect ratio.\n"
+        "*samples* sets the render sample count for Cycles and EEVEE (at least 1).\n"
+        "*subdivision_limit* caps render subdivision levels (0 to 32767).\n"
+        "Render settings are restored when the job ends.\n",
         "inputSchema": {
             "properties": {
                 "output_path": {
                     "title": "Output Path",
                     "type": "string"
+                },
+                "long_edge": {
+                    "default": 320,
+                    "title": "Long Edge",
+                    "type": "integer"
+                },
+                "samples": {
+                    "default": 16,
+                    "title": "Samples",
+                    "type": "integer"
+                },
+                "subdivision_limit": {
+                    "default": 1,
+                    "title": "Subdivision Limit",
+                    "type": "integer"
                 }
             },
             "required": [

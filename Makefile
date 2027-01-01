@@ -87,6 +87,7 @@ help:
 test:
 	$(PYTHON) tests/test_tool_listing.py
 	$(PYTHON) tests/test_blender_cli.py
+	$(PYTHON) tests/test_render_thumbnail.py
 	$(PYTHON) tests/test_rst_parse.py
 	$(PYTHON) tests/test_rst_search.py
 	$(PYTHON) tests/test_mcp_server.py

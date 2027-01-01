@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-Tool-code for low-quality thumbnail rendering.
+Tool-code for configurable thumbnail rendering.
 """
 
 __all__ = (
@@ -13,21 +13,17 @@ __all__ = (
 )
 
 import contextlib
+import os
 import typing
 from collections.abc import Callable
 from typing import NamedTuple
 
-# Thumbnail render settings. Small resolution and low samples
-# for a fast preview that is still useful for visual inspection.
-# The longest dimension is clamped to this value, preserving aspect ratio.
-_THUMB_DIMS_MAX = 320
-_THUMB_SIMPLIFY_SUBDIV = 1
-_THUMB_CYCLES_SAMPLES = 16
-_THUMB_EEVEE_SAMPLES = 16
-
 
 class Params(NamedTuple):
     output_path: str
+    long_edge: int = 320
+    samples: int = 16
+    subdivision_limit: int = 1
 
 
 class Result(NamedTuple):
@@ -45,72 +41,94 @@ def _backup_attrs_and_assign_multi(
 # @include_end
 
 
-# @include_begin: _template_deferred_tool_check_for_file_output.py
-def _deferred_tool_check_for_file_output(
-        job_type: str,
-        output_path: str,
-        restore_attrs: list[tuple[object, str, object]] | None = None,
+def _output_stamp(path: str) -> tuple[int, int] | None:
+    """A cancelled render can leave an older thumbnail at the requested path."""
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return info.st_mtime_ns, info.st_size
+
+
+def _wait_for_thumbnail(
+    path: str, previous: tuple[int, int] | None, stack: contextlib.ExitStack,
 ) -> Callable[[], dict[str, object] | None]:
-    return lambda: None
-# @include_end
+    """Keep overrides alive until Blender has finished reading settings and writing the image."""
+    import bpy  # pylint: disable=import-error,no-name-in-module
+
+    result: dict[str, object] | None = None
+
+    def check() -> dict[str, object] | None:
+        nonlocal result
+        if result is None:
+            if bpy.app.is_job_running("RENDER"):
+                return None
+            cleanup.close()
+            current = _output_stamp(path)
+            if current is None or current == previous:
+                result = {"status": "error", "message": "Render cancelled or no new thumbnail was written."}
+            else:
+                result = {"status": "ok", "filepath": path}
+        return result
+
+    # The add-on stops polling if the client disconnects or times out.
+    # Also poll on Blender's main thread so the scene is restored in that case.
+    def poll() -> float | None:
+        return 0.25 if check() is None else None
+
+    bpy.app.timers.register(poll, first_interval=0.25)
+    cleanup = stack.pop_all()
+    return check
 
 
 def main(params: Params) -> Result | Callable[[], dict[str, object] | None]:
-    import os
     import bpy  # pylint: disable=import-error,no-name-in-module
-
-    use_deferred = not bpy.app.background
-
-    # Resolve the output path inside the MCP scratch directory.
-    output_path = os.path.join(bpy.app.tempdir, "blender_mcp", os.path.basename(params.output_path))
 
     scene = bpy.context.scene
     rd = scene.render
+    use_deferred = not bpy.app.background
 
-    # Compute thumbnail resolution from originals, preserving aspect ratio.
-    res_x = rd.resolution_x
-    res_y = rd.resolution_y
-    if res_x >= res_y:
-        thumb_x = _THUMB_DIMS_MAX
-        thumb_y = max(int(res_y * _THUMB_DIMS_MAX / res_x), 1)
-    else:
-        thumb_y = _THUMB_DIMS_MAX
-        thumb_x = max(int(res_x * _THUMB_DIMS_MAX / res_y), 1)
+    # Validate before touching the scene. Blender silently clamps out-of-range RNA values.
+    if not 4 <= params.long_edge <= 65536:
+        return Result(status="error", message="long_edge must be between 4 and 65536 pixels.")
+    max_samples = 16777216 if rd.engine == "CYCLES" else 2147483647
+    if not 1 <= params.samples <= max_samples:
+        return Result(status="error", message="samples must be between 1 and {:d}.".format(max_samples))
+    if not 0 <= params.subdivision_limit <= 32767:
+        return Result(status="error", message="subdivision_limit must be between 0 and 32767.")
+    if use_deferred and bpy.app.is_job_running("RENDER"):
+        return Result(status="error", message="Another render is in progress.")
 
-    # NOTE: `filepath` is excluded from `_backup_attrs_and_assign_multi`
-    # because `write_still` reads it after the render completes. With
-    # `INVOKE_DEFAULT` the context manager would restore it before the
-    # file is written. Instead, filepath is saved/restored manually.
-    orig_filepath = rd.filepath
-    rd.filepath = output_path
+    output_path = os.path.join(bpy.app.tempdir, "blender_mcp", os.path.basename(params.output_path))
+    previous = _output_stamp(output_path) if use_deferred else None
 
+    # Keep the source aspect ratio, respecting Blender's four-pixel minimum.
+    longest = max(rd.resolution_x, rd.resolution_y)
     obj_attrs: list[tuple[object, dict[str, object]]] = [
         (rd, {
-            "resolution_x": thumb_x,
-            "resolution_y": thumb_y,
+            "filepath": output_path,
+            "resolution_x": max(4, rd.resolution_x * params.long_edge // longest),
+            "resolution_y": max(4, rd.resolution_y * params.long_edge // longest),
             "resolution_percentage": 100,
             "use_simplify": True,
-            "simplify_subdivision_render": _THUMB_SIMPLIFY_SUBDIV,
+            "simplify_subdivision_render": params.subdivision_limit,
         }),
     ]
     if rd.engine == "CYCLES":
-        obj_attrs.append((scene.cycles, {"samples": _THUMB_CYCLES_SAMPLES}))
-    elif rd.engine == "BLENDER_EEVEE_NEXT":
-        obj_attrs.append((scene.eevee, {"taa_render_samples": _THUMB_EEVEE_SAMPLES}))
+        obj_attrs.append((scene.cycles, {"samples": params.samples}))
+    elif rd.engine in {"BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"}:
+        obj_attrs.append((scene.eevee, {"taa_render_samples": params.samples}))
 
     render_args = ('INVOKE_DEFAULT',) if use_deferred else ()
-
-    with _backup_attrs_and_assign_multi(*obj_attrs):
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(_backup_attrs_and_assign_multi(*obj_attrs))
         try:
-            bpy.ops.render.render(*render_args, write_still=True)
+            status = bpy.ops.render.render(*render_args, write_still=True)
         except RuntimeError as ex:
-            rd.filepath = orig_filepath
             return Result(status="error", message=str(ex))
+        if "CANCELLED" in status:
+            return Result(status="error", message="Thumbnail render cancelled.")
+        if use_deferred:
+            return _wait_for_thumbnail(output_path, previous, stack)
 
-    if use_deferred:
-        return _deferred_tool_check_for_file_output(
-            'RENDER', output_path, restore_attrs=[(rd, "filepath", orig_filepath)],
-        )
-
-    rd.filepath = orig_filepath
     return Result(status="ok", filepath=output_path)
