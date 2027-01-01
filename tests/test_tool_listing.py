@@ -320,52 +320,98 @@ EXPECTED_TOOLS = [
         "description": "\n"
         "Take a screenshot of a single Blender area and return it as a PNG image.\n"
         "\n"
-        "Use the area's ``ui_type`` from ``get_screenshot_of_window_as_json``\n"
-        "for *area_ui_type*. For the Timeline, use ``TIMELINE`` even though\n"
-        "its ``type`` is ``DOPESHEET_EDITOR``.\n"
+        "Read the current layout with ``get_screenshot_of_window_as_json``.\n"
+        "Pass the zero-based *area_index* or the area's ``ui_type`` as\n"
+        "*area_ui_type*. If both are given they must match. Type alone prefers\n"
+        "the active matching area, then the largest. Use ``TIMELINE`` for the Timeline.\n"
         "\n"
-        "*size_limit_in_bytes* caps the image size in bytes.\n"
-        "Zero (the default) uses the MCP message size limit.\n",
+        "Optional *crop* is [x, y, width, height] in original pixels from the\n"
+        "bottom left of the area. After cropping, *max_width* and *max_height*\n"
+        "bound the PNG in pixels, preserving aspect ratio without enlarging it.\n"
+        "Zero leaves that dimension unrestricted. *size_limit_in_bytes* may\n"
+        "shrink the image further. Zero uses the default MCP byte budget.\n",
         "inputSchema": {
             "properties": {
                 "area_ui_type": {
-                    "enum": [
-                        "VIEW_3D",
-                        "IMAGE_EDITOR",
-                        "UV",
-                        "ShaderNodeTree",
-                        "CompositorNodeTree",
-                        "GeometryNodeTree",
-                        "TextureNodeTree",
-                        "SEQUENCE_EDITOR",
-                        "CLIP_EDITOR",
-                        "DOPESHEET_EDITOR",
-                        "TIMELINE",
-                        "GRAPH_EDITOR",
-                        "NLA_EDITOR",
-                        "TEXT_EDITOR",
-                        "CONSOLE",
-                        "INFO",
-                        "TOPBAR",
-                        "STATUSBAR",
-                        "OUTLINER",
-                        "PROPERTIES",
-                        "FILE_BROWSER",
-                        "SPREADSHEET",
-                        "PREFERENCES"
+                    "anyOf": [
+                        {
+                            "enum": [
+                                "VIEW_3D",
+                                "IMAGE_EDITOR",
+                                "UV",
+                                "ShaderNodeTree",
+                                "CompositorNodeTree",
+                                "GeometryNodeTree",
+                                "TextureNodeTree",
+                                "SEQUENCE_EDITOR",
+                                "CLIP_EDITOR",
+                                "DOPESHEET_EDITOR",
+                                "TIMELINE",
+                                "GRAPH_EDITOR",
+                                "NLA_EDITOR",
+                                "TEXT_EDITOR",
+                                "CONSOLE",
+                                "INFO",
+                                "TOPBAR",
+                                "STATUSBAR",
+                                "OUTLINER",
+                                "PROPERTIES",
+                                "FILE_BROWSER",
+                                "SPREADSHEET",
+                                "PREFERENCES"
+                            ],
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
                     ],
-                    "title": "Area Ui Type",
-                    "type": "string"
+                    "default": None,
+                    "title": "Area Ui Type"
                 },
                 "size_limit_in_bytes": {
                     "default": 0,
                     "title": "Size Limit In Bytes",
                     "type": "integer"
+                },
+                "area_index": {
+                    "anyOf": [
+                        {
+                            "type": "integer"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": None,
+                    "title": "Area Index"
+                },
+                "max_width": {
+                    "default": 0,
+                    "title": "Max Width",
+                    "type": "integer"
+                },
+                "max_height": {
+                    "default": 0,
+                    "title": "Max Height",
+                    "type": "integer"
+                },
+                "crop": {
+                    "anyOf": [
+                        {
+                            "items": {
+                                "type": "integer"
+                            },
+                            "type": "array"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": None,
+                    "title": "Crop"
                 }
             },
-            "required": [
-                "area_ui_type"
-            ],
             "title": "get_screenshot_of_area_as_imageArguments",
             "type": "object"
         }
@@ -375,14 +421,42 @@ EXPECTED_TOOLS = [
         "description": "\n"
         "Take a screenshot of the entire Blender window and return it as a PNG image.\n"
         "\n"
-        "*size_limit_in_bytes* caps the image size in bytes.\n"
-        "Zero (the default) uses the MCP message size limit.\n",
+        "Optional *crop* is [x, y, width, height] in original pixels from the\n"
+        "bottom left of the window. After cropping, *max_width* and *max_height*\n"
+        "bound the PNG in pixels, preserving aspect ratio without enlarging it.\n"
+        "Zero leaves that dimension unrestricted. *size_limit_in_bytes* may\n"
+        "shrink the image further. Zero uses the default MCP byte budget.\n",
         "inputSchema": {
             "properties": {
                 "size_limit_in_bytes": {
                     "default": 0,
                     "title": "Size Limit In Bytes",
                     "type": "integer"
+                },
+                "max_width": {
+                    "default": 0,
+                    "title": "Max Width",
+                    "type": "integer"
+                },
+                "max_height": {
+                    "default": 0,
+                    "title": "Max Height",
+                    "type": "integer"
+                },
+                "crop": {
+                    "anyOf": [
+                        {
+                            "items": {
+                                "type": "integer"
+                            },
+                            "type": "array"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": None,
+                    "title": "Crop"
                 }
             },
             "title": "get_screenshot_of_window_as_imageArguments",
@@ -392,7 +466,11 @@ EXPECTED_TOOLS = [
     {
         "name": "get_screenshot_of_window_as_json",
         "description": "\n"
-        "Return a JSON description of the Blender window layout, areas, active object, and selection.\n",
+        "Return a JSON description of the Blender window layout, areas, active object, and selection.\n"
+        "\n"
+        "Each area has a zero-based ``area_index`` for ``get_screenshot_of_area_as_image``.\n"
+        "Refresh the indices after changing the layout. Coordinates are in pixels\n"
+        "from the bottom left of the window.\n",
         "inputSchema": {
             "properties": {},
             "title": "get_screenshot_of_window_as_jsonArguments",

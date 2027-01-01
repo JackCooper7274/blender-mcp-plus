@@ -100,3 +100,37 @@ The tools exposed by the MCP server.
    Full-text search over the bundled Blender user manual.
 
 .. END TOOL LISTING
+
+Selecting and sizing screenshots
+================================
+
+Call ``get_screenshot_of_window_as_json`` to list the current areas. Each
+``area_index`` is a zero-based position in the entire list. Refresh the
+list after changing the workspace or splitting or joining editors.
+
+For example, if the desired 3D Viewport has index 3, pass the following
+arguments to ``get_screenshot_of_area_as_image``.
+
+.. code-block:: json
+
+   {
+     "area_index": 3,
+     "area_ui_type": "VIEW_3D",
+     "crop": [20, 40, 800, 600],
+     "max_width": 400
+   }
+
+The optional type checks that the indexed editor still has the expected
+``ui_type``. With only a type, the tool uses the active matching area
+or the largest matching area.
+
+Both area and window screenshots accept ``crop`` as
+``[x, y, width, height]`` in original pixels from the bottom left of
+the area or window. The example crops an 800 by 600 rectangle, then
+scales it to 400 by 300. Omit ``crop`` to capture the whole source.
+
+``max_width`` and ``max_height`` preserve the aspect ratio and never
+enlarge the image. A zero or omitted dimension is unrestricted.
+``size_limit_in_bytes`` can reduce the dimensions further to fit the
+PNG byte budget. Zero uses the default budget. An invalid rectangle
+or an impossibly small budget produces an error.

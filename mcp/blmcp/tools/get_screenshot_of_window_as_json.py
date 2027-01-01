@@ -30,5 +30,9 @@ def register(mcp: FastMCP) -> None:
     def get_screenshot_of_window_as_json() -> dict[str, object]:
         """
         Return a JSON description of the Blender window layout, areas, active object, and selection.
+
+        Each area has a zero-based ``area_index`` for ``get_screenshot_of_area_as_image``.
+        Refresh the indices after changing the layout. Coordinates are in pixels
+        from the bottom left of the window.
         """
         return send_code(toolcode_format_call(_TOOL_CALL, None), strict_json=True)

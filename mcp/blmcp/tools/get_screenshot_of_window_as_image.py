@@ -32,14 +32,22 @@ def register(mcp: FastMCP) -> None:
     )
     def get_screenshot_of_window_as_image(
         size_limit_in_bytes: int = 0,
+        max_width: int = 0,
+        max_height: int = 0,
+        crop: list[int] | None = None,
     ) -> Image:
         """
         Take a screenshot of the entire Blender window and return it as a PNG image.
 
-        *size_limit_in_bytes* caps the image size in bytes.
-        Zero (the default) uses the MCP message size limit.
+        Optional *crop* is [x, y, width, height] in original pixels from the
+        bottom left of the window. After cropping, *max_width* and *max_height*
+        bound the PNG in pixels, preserving aspect ratio without enlarging it.
+        Zero leaves that dimension unrestricted. *size_limit_in_bytes* may
+        shrink the image further. Zero uses the default MCP byte budget.
         """
-        p = Params(size_limit_in_bytes=size_limit_in_bytes)
+        p = Params(
+            size_limit_in_bytes=size_limit_in_bytes, max_width=max_width, max_height=max_height, crop=crop,
+        )
         response = send_code(toolcode_format_call(_TOOL_CALL, p), strict_json=True)
         if response.get("status") != "ok":
             raise RuntimeError(str(response.get("message", "Unknown error")))

@@ -55,8 +55,9 @@ def main(params: None) -> Result:
     screen = window.screen
 
     areas: list[dict[str, object]] = []
-    for area in screen.areas:
+    for area_index, area in enumerate(screen.areas):
         area_info: dict[str, object] = {
+            "area_index": area_index,
             "type": area.type,
             "ui_type": area.ui_type,
             "x": area.x,

@@ -739,6 +739,56 @@ class TestMainConfiguration(unittest.TestCase):
         )
 
 
+class TestScreenshotAreas(unittest.TestCase):
+    """Check index selection in a layout with two 3D editors, without changing a real window."""
+
+    def setUp(self) -> None:
+        _import_blmcp_module()
+        self.tool = importlib.import_module("blmcp.tools.get_screenshot_of_area_as_image_toolcode")
+        self.small = types.SimpleNamespace(ui_type="VIEW_3D", width=200, height=100)
+        self.large = types.SimpleNamespace(ui_type="VIEW_3D", width=800, height=600)
+        timeline = types.SimpleNamespace(ui_type="TIMELINE", width=800, height=90)
+        self.bpy = mock.MagicMock()
+        self.bpy.app.background = False
+        self.bpy.context.window.screen.areas = [self.small, timeline, self.large]
+        self.bpy.context.area = self.small
+        modules = mock.patch.dict(sys.modules, {"bpy": self.bpy})
+        modules.start()
+        self.addCleanup(modules.stop)
+
+    def test_index_selects_exact_area(self) -> None:
+        """A global index takes precedence over the active or largest area."""
+        with mock.patch.object(self.tool, "_image_downscale_to_size_limit", return_value=b"png"):
+            ctx = self.bpy.context
+            result = self.tool.main(self.tool.Params(area_index=2, area_ui_type="VIEW_3D"))
+            self.assertEqual(result.status, "ok")
+            ctx.temp_override.assert_called_once_with(window=ctx.window, area=self.large)
+            ctx.area = self.large
+            result = self.tool.main(self.tool.Params(area_index=0))
+            self.assertEqual(result.status, "ok")
+            ctx.temp_override.assert_called_with(window=ctx.window, area=self.small)
+
+    def test_type_only_selection(self) -> None:
+        """Existing clients still get the active matching editor or the largest match."""
+        with mock.patch.object(self.tool, "_image_downscale_to_size_limit", return_value=b"png"):
+            ctx = self.bpy.context
+            self.tool.main(self.tool.Params("VIEW_3D"))
+            ctx.temp_override.assert_called_with(window=ctx.window, area=self.small)
+            ctx.area = None
+            self.tool.main(self.tool.Params("VIEW_3D"))
+            ctx.temp_override.assert_called_with(window=ctx.window, area=self.large)
+
+    def test_invalid_selector_never_captures_another_area(self) -> None:
+        """Reject missing, stale and out-of-bounds selectors before taking a screenshot."""
+        for params in (
+            self.tool.Params(), self.tool.Params(area_index=-1), self.tool.Params(area_index=3),
+            self.tool.Params(area_index=1, area_ui_type="VIEW_3D"),
+        ):
+            with self.subTest(params=params):
+                self.assertEqual(self.tool.main(params).status, "error")
+        self.bpy.ops.screen.screenshot_area.assert_not_called()
+
+
 class TestGetPythonAPIDocs(unittest.TestCase):
     """
     Exercise the ``get_python_api_docs`` MCP tool end-to-end via a

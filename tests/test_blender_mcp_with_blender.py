@@ -1127,6 +1127,39 @@ class TestInteractiveServer(_TestServerMixin, unittest.TestCase):
             "area_ui_type": timeline["ui_type"],
         })
 
+    def test_area_screenshot_by_index(self) -> None:
+        """Capture an indexed editor and crop before applying the pixel bounds."""
+        layout = self._test_tool("get_screenshot_of_window_as_json")
+        areas = layout["areas"]
+        self.assertEqual([a["area_index"] for a in areas], list(range(len(areas))))
+        view = next(a for a in areas if a["ui_type"] == "VIEW_3D")
+        content = self._call_tool_screenshot("get_screenshot_of_area_as_image", {
+            "area_index": view["area_index"], "crop": [10, 10, 200, 120], "max_width": 150, "max_height": 60,
+        })
+        self.assertEqual(self._image_size(content[0]["data"]), (100, 60))
+        self._call_tool_expect_error("get_screenshot_of_area_as_image", {
+            "area_index": view["area_index"], "area_ui_type": "TIMELINE",
+        })
+
+    def test_window_screenshot_dimensions(self) -> None:
+        """Respect a single constraint and never enlarge a small crop."""
+        for width, expected in ((120, (120, 45)), (500, (240, 90))):
+            with self.subTest(max_width=width):
+                content = self._call_tool_screenshot("get_screenshot_of_window_as_image", {
+                    "crop": [1, 2, 240, 90], "max_width": width,
+                })
+                self.assertEqual(self._image_size(content[0]["data"]), expected)
+
+    def test_screenshot_invalid_bounds(self) -> None:
+        """Reports invalid crops, negative limits and impossible byte budgets."""
+        for args in (
+            {"crop": [0, 0, 3]}, {"crop": [0, 0, 0, 1]}, {"crop": [-1, 0, 10, 10]},
+            {"crop": [0, 0, 100000, 10]}, {"max_width": -1}, {"max_height": -1},
+            {"size_limit_in_bytes": -1}, {"crop": [0, 0, 200, 30], "size_limit_in_bytes": 1},
+        ):
+            with self.subTest(args=args):
+                self._call_tool_expect_error("get_screenshot_of_window_as_image", args)
+
 
 BLENDER_VERSION_MIN = (5, 1)
 
