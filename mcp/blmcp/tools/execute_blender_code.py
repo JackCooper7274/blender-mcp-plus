@@ -8,7 +8,7 @@ __all__ = (
     "register",
 )
 
-from blmcp.tools_helpers.blender_cli import run_blender_cli, synced_blend_for_cli
+from blmcp.tools_helpers.blender_cli import run_blender_cli
 from blmcp.tools_helpers.connection import send_code
 from mcp.server.fastmcp import FastMCP  # pylint: disable=import-error,no-name-in-module
 from mcp.types import ToolAnnotations  # pylint: disable=import-error,no-name-in-module
@@ -49,7 +49,4 @@ def register(mcp: FastMCP) -> None:
         """
         # LLM-generated code may return non-JSON-serializable values
         # (e.g. Blender objects), handled by `run_blender_cli` via `default=repr`.
-        with synced_blend_for_cli(blend_file) as synced_path:
-            value = run_blender_cli(synced_path, code)
-            assert isinstance(value, dict), "Expected dict from `run_blender_cli`, got {!r}".format(type(value))
-            return value
+        return run_blender_cli(blend_file, code)

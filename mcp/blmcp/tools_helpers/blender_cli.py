@@ -15,10 +15,14 @@ import contextlib
 import json
 import logging
 import os
+import re
+import shutil
 import subprocess
+import sys
 from collections.abc import Generator
+from pathlib import Path
 
-from blmcp.tools_helpers.connection import send_code
+from blmcp.tools_helpers.connection import get_connection_params, send_code
 
 _log = logging.getLogger(__name__)
 
@@ -28,8 +32,90 @@ _CLI_TIMEOUT = 120.0
 _MAX_NUMBERED_PATHS = 10000
 
 
-def _get_blender_path() -> str:
-    return os.environ.get("BLENDER_PATH", "blender")
+def _windows_installations() -> Generator[Path, None, None]:
+    # Some stdio clients forward SystemDrive but omit ProgramFiles.
+    roots = {
+        Path(value) / "Blender Foundation"
+        for key in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)")
+        if (value := os.environ.get(key))
+    }
+    if not roots:
+        roots.add(Path(os.environ.get("SystemDrive", "C:") + "/Program Files/Blender Foundation"))
+
+    versions: dict[Path, tuple[int, ...]] = {}
+    for root in roots:
+        for folder in root.glob("Blender *"):
+            match = re.fullmatch(r"Blender (\d+(?:\.\d+)+)(?: LTS)?", folder.name, re.IGNORECASE)
+            if match:
+                versions[folder] = tuple(map(int, match[1].split(".")))
+
+    for folder in sorted(versions, key=versions.__getitem__, reverse=True):
+        yield folder / "blender.exe"
+    for root in roots:
+        yield root / "Blender" / "blender.exe"
+
+
+def _standard_installations() -> Generator[Path, None, None]:
+    if sys.platform == "win32":
+        yield from _windows_installations()
+    elif sys.platform == "darwin":
+        yield Path("/Applications/Blender.app/Contents/MacOS/Blender")
+        yield Path.home() / "Applications/Blender.app/Contents/MacOS/Blender"
+    else:
+        for directory in ("/usr/bin", "/usr/local/bin", "/opt/blender", "/snap/bin"):
+            yield Path(directory) / "blender"
+
+
+def _get_blender_path(binary_path: object = None) -> str:
+    """Resolve the local executable for this request without caching a running instance."""
+    configured = os.environ.get("BLENDER_PATH")
+    if configured:
+        path = shutil.which(os.path.expanduser(configured))
+        if path:
+            return path
+        _log.warning("Ignoring unavailable BLENDER_PATH %r. Trying automatic detection.", configured)
+
+    # A remote instance's path belongs to a different machine. Never run
+    # a command name, relative path or UNC path supplied over the socket.
+    host, _port = get_connection_params()
+    name = "blender.exe" if sys.platform == "win32" else "blender"
+    if isinstance(binary_path, str) and host.lower() in {"localhost", "127.0.0.1", "::1"}:
+        candidate = Path(binary_path)
+        if (
+            candidate.is_absolute() and not candidate.drive.startswith("\\\\") and
+            candidate.name.lower() == name and candidate.is_file() and os.access(candidate, os.X_OK)
+        ):
+            return str(candidate)
+
+    path = shutil.which(name)
+    if path:
+        return path
+    for candidate in _standard_installations():
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    raise RuntimeError(
+        "Blender executable not found. Checked the connected Blender, PATH and standard installation directories. "
+        "Pass --blender-path to the MCP server or set BLENDER_PATH to the full path of the Blender executable."
+    )
+
+
+def _get_blender_state() -> dict[str, object]:
+    """Query the executable and the open file together, if Blender is running."""
+    try:
+        response = send_code(
+            "import bpy\n"
+            "result = {'binary_path': bpy.app.binary_path, "
+            "'is_dirty': bpy.data.is_dirty, 'filepath': bpy.data.filepath}\n",
+            strict_json=True,
+        )
+    except ConnectionError:
+        return {}
+
+    if response.get("status") != "ok":
+        raise RuntimeError(str(response.get("message", "Unknown error")))
+    result = response["result"]
+    assert isinstance(result, dict)
+    return result
 
 
 def run_blender_cli(
@@ -45,7 +131,8 @@ def run_blender_cli(
 
     Returns the JSON-de-serialized ``result`` value.
     """
-    blender = _get_blender_path()
+    state = _get_blender_state()
+    blender = _get_blender_path(state.get("binary_path"))
 
     wrapper = (
         "import json\n"
@@ -66,13 +153,17 @@ def run_blender_cli(
     ).format(code, _RESULT_PREFIX, _ERROR_PREFIX)
 
     try:
-        proc = subprocess.run(
-            [blender, "--background", blend_file, "--python-expr", wrapper],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
+        with synced_blend_for_cli(blend_file, state) as synced_path:
+            proc = subprocess.run(
+                [blender, "--background", synced_path, "--python-expr", wrapper],
+                # The MCP server owns stdin. A child reading it can block on the stdio transport.
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout,
+                check=False,
+            )
     except subprocess.TimeoutExpired as ex:
         raise RuntimeError("Blender CLI timed out after {:.0f}s".format(timeout)) from ex
     except FileNotFoundError as ex:
@@ -108,7 +199,9 @@ def _numbered_blend_path(filepath: str) -> str:
 
 
 @contextlib.contextmanager
-def synced_blend_for_cli(blend_file: str) -> Generator[str, None, None]:
+def synced_blend_for_cli(
+    blend_file: str, state: dict[str, object] | None = None,
+) -> Generator[str, None, None]:
     """
     Context manager that ensures *blend_file* reflects unsaved changes.
 
@@ -117,25 +210,12 @@ def synced_blend_for_cli(blend_file: str) -> Generator[str, None, None]:
     deleted on exit. When no instance is reachable or the file is clean,
     *blend_file* is yielded unchanged.
     """
+    if state is None:
+        state = _get_blender_state()
     temp_path: str | None = None
     try:
-        try:
-            response = send_code(
-                "import bpy, os\n"
-                "result = {\"is_dirty\": bpy.data.is_dirty, \"filepath\": bpy.data.filepath}\n",
-                strict_json=True,
-            )
-        except ConnectionError:
-            # No running Blender instance, use the on-disk file as-is.
-            yield blend_file
-            return
-
-        if response.get("status") != "ok":
-            raise RuntimeError(str(response.get("message", "Unknown error")))
-        result = response["result"]
-        assert isinstance(result, dict)
-        is_dirty = result.get("is_dirty", False)
-        blender_filepath = str(result.get("filepath", ""))
+        is_dirty = state.get("is_dirty", False)
+        blender_filepath = str(state.get("filepath", ""))
 
         # Compare normalized paths to see if this is the same file.
         if (

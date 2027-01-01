@@ -13,7 +13,7 @@ from blmcp.tools_helpers import (
     toolcode_load_from_filepath,
     toolcode_wrap_with_calling_convention,
 )
-from blmcp.tools_helpers.blender_cli import run_blender_cli, synced_blend_for_cli
+from blmcp.tools_helpers.blender_cli import run_blender_cli
 from blmcp.tools_helpers.connection import send_code
 from mcp.server.fastmcp import FastMCP  # pylint: disable=import-error,no-name-in-module
 from mcp.types import ToolAnnotations  # pylint: disable=import-error,no-name-in-module
@@ -45,5 +45,4 @@ def register(mcp: FastMCP) -> None:
         """
         Report missing file references by opening *blend_file* in background Blender.
         """
-        with synced_blend_for_cli(blend_file) as synced_path:
-            return run_blender_cli(synced_path, toolcode_format_call(_TOOL_CALL, None))
+        return run_blender_cli(blend_file, toolcode_format_call(_TOOL_CALL, None))

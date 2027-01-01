@@ -6,7 +6,7 @@
 MCP server for Blender.
 
 Provides tools for LLM's, connecting to Blender via a bridge-server.
-All tools send code to the add-on to run.
+Background tools can also launch Blender directly.
 """
 
 __all__ = (
@@ -15,8 +15,10 @@ __all__ = (
 
 import argparse
 import importlib
+import logging
 import os
 import pkgutil
+import shutil
 
 import yaml
 from mcp.server.fastmcp import FastMCP  # pylint: disable=import-error,no-name-in-module
@@ -38,6 +40,10 @@ def main() -> int:
         default="stdio",
         help="Transport protocol (default: stdio).",
     )
+    parser.add_argument(
+        "--blender-path",
+        help="Blender executable for background tools. Takes precedence over BLENDER_PATH.",
+    )
     if _USE_HTTP_SUPPORT:
         parser.add_argument(
             "--host",
@@ -51,6 +57,13 @@ def main() -> int:
             help="Port to bind to for HTTP transports (default: 8000).",
         )
     args = parser.parse_args()
+
+    if args.blender_path:
+        path = shutil.which(os.path.expanduser(args.blender_path))
+        if path:
+            os.environ["BLENDER_PATH"] = path
+        else:
+            logging.getLogger(__name__).warning("Ignoring unavailable --blender-path %r.", args.blender_path)
 
     # Load prompts.
     data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")

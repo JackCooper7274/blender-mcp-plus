@@ -29,8 +29,8 @@ MCP Client  ⇐ MCP/stdio ⇒  blender-mcp  ⇐ TCP socket ⇒  Blender Add-on
 Located in ``addon/blender_mcp_addon/``.
 
 A Blender extension that allows the MCP server to communicate with a
-running Blender instance. It must be installed and enabled for any of
-the MCP tools to work.
+running Blender instance. Install and enable it to use tools that
+interact with the open scene.
 
 The add-on provides a preferences panel for configuring the host, port,
 and an optional auto-start setting.
@@ -81,3 +81,26 @@ requests to Blender.
 ### Tools
 
 See [readme_tools.rst](readme_tools.rst) for the tools the MCP server exposes.
+
+### Background tools
+
+Tools ending in ``_for_cli`` open a blend file in a separate background
+process. They can run with Blender closed. The MCP server looks for a
+usable Blender executable in the following order.
+
+1. The server's ``--blender-path`` option.
+2. The ``BLENDER_PATH`` environment variable.
+3. The executable of the Blender instance connected through the local add-on.
+4. The ``blender`` command on ``PATH``.
+5. Standard installation directories. On Windows the server checks
+   versioned folders under ``Program Files\Blender Foundation`` in descending
+   version order.
+
+To select a specific version, pass its executable path to the server.
+
+```powershell
+blender-mcp --blender-path "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"
+```
+
+If a configured path is unavailable, the server logs a warning and
+continues with the next option.
